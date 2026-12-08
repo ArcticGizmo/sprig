@@ -9,6 +9,16 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ---
 
+## [v0.9.19] - 2026-12-08
+
+`sprig cd` stays in your PowerShell instead of opening a window you didn't ask for.
+
+### Fixed
+- `sprig cd` moves PowerShell in place again when set up from PowerShell 7.
+- Windows PowerShell no longer gets blamed for PowerShell 7's module path.
+
+---
+
 ## [v0.9.18] - 2026-11-27
 
 A sharper tray icon, for those who run at 125 % and squint.

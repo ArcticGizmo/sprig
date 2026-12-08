@@ -96,6 +96,28 @@ public class ScriptPolicyTests
         }
     }
 
+    // Run from PowerShell 7, PSModulePath names 7's modules, and Windows PowerShell failed to load them, answering
+    // nothing, which left sprig.ps1 out. Every shell present must give a policy wherever sprig is run from.
+    [Fact]
+    public void Every_installed_shell_answers_whatever_module_path_it_inherits()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        var previous = Environment.GetEnvironmentVariable(ScriptPolicy.ModulePathVariable);
+        try
+        {
+            var pwshModules = ScriptPolicy.InstalledShells()
+                .Where(s => Path.GetFileName(s).Equals("pwsh.exe", StringComparison.OrdinalIgnoreCase))
+                .Select(s => Path.Combine(Path.GetDirectoryName(s)!, "Modules"));
+            Environment.SetEnvironmentVariable(ScriptPolicy.ModulePathVariable, string.Join(';', [.. pwshModules, previous ?? ""]));
+            var policies = ScriptPolicy.Ask();
+            Assert.All(policies, p => Assert.False(string.IsNullOrEmpty(p.Policy), $"{p.Shell} gave no policy"));
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable(ScriptPolicy.ModulePathVariable, previous);
+        }
+    }
+
     [Theory]
     [InlineData("RemoteSigned", true)]
     [InlineData("Unrestricted", true)]

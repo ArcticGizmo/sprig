@@ -15,6 +15,7 @@ public static class ScriptPolicy
     static readonly string[] Runnable = ["Unrestricted", "RemoteSigned", "Bypass"];
 
     internal const string ProcessScopeVariable = "PSExecutionPolicyPreference";
+    internal const string ModulePathVariable = "PSModulePath";
 
     // Velopack gives an install hook 15-30s in all; the shells are asked in parallel against this one deadline.
     static readonly TimeSpan Deadline = TimeSpan.FromSeconds(10);
@@ -65,6 +66,8 @@ public static class ScriptPolicy
             {
                 ArgumentList = { "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", "Get-ExecutionPolicy" },
                 RedirectStandardOutput = true,
+                // A shell that can't answer would otherwise print its error into sprig's own output.
+                RedirectStandardError = true,
                 UseShellExecute = false,
                 CreateNoWindow = true,
             };
@@ -72,12 +75,18 @@ public static class ScriptPolicy
             // Run from such a shell (an agent, a VS Code task, CI), the answer would describe that one session,
             // not the terminals the shim has to work in.
             info.Environment.Remove(ProcessScopeVariable);
+            // Run from PowerShell 7, this holds 7's module folders. PowerShell 7 drops them when it starts Windows
+            // PowerShell itself, but passed on as is they make 5.1 load 7's Microsoft.PowerShell.Security, which
+            // fails, so Get-ExecutionPolicy errors and 5.1 looked blocked. Each shell builds its own when it's unset.
+            info.Environment.Remove(ModulePathVariable);
             using var process = Process.Start(info);
             if (process is null) return "";
             using var timeout = new CancellationTokenSource(Deadline);
             try
             {
+                var errors = process.StandardError.ReadToEndAsync(timeout.Token); // drained so a full pipe can't stall it
                 var output = await process.StandardOutput.ReadToEndAsync(timeout.Token);
+                await errors;
                 await process.WaitForExitAsync(timeout.Token);
                 return process.ExitCode == 0 ? output.Trim() : "";
             }
